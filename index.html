@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Server Election</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f5f4f0;
+    --surface: #ffffff;
+    --border: #d8d5cc;
+    --text: #1a1a18;
+    --muted: #7a7870;
+    --accent: #2d6a2d;
+    --accent-light: #e8f2e8;
+    --accent-hover: #235223;
+    --danger: #b84040;
+    --danger-light: #fdeaea;
+    --rank-1: #2d6a2d;
+    --rank-2: #4a8c4a;
+    --rank-3: #6aaa6a;
+    --rank-n: #b0b0a8;
+  }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 600;
+    font-size: 15px;
+    letter-spacing: -0.3px;
+  }
+
+  .logo span { color: var(--accent); }
+
+  .nav-tabs {
+    display: flex;
+    gap: 2px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 3px;
+  }
+
+  .nav-tab {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 14px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .nav-tab.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  .main { max-width: 680px; margin: 0 auto; padding: 40px 24px; }
+
+  /* ── VIEWS ── */
+  .view { display: none; }
+  .view.active { display: block; }
+
+  /* ── ELECTION STATUS BANNER ── */
+  .status-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin-bottom: 28px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .status-banner.open {
+    background: var(--accent-light);
+    border: 1px solid #b2d4b2;
+    color: var(--accent);
+  }
+
+  .status-banner.closed {
+    background: #f0f0ec;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .status-banner.open .status-dot { background: var(--accent); animation: pulse 2s infinite; }
+  .status-banner.closed .status-dot { background: var(--muted); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* ── SECTION TITLES ── */
+  .section-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+
+  /* ── CARDS ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .card-sub {
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 16px;
+  }
+
+  /* ── INPUTS ── */
+  input[type="text"], textarea {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  input[type="text"]:focus, textarea:focus {
+    border-color: var(--accent);
+    background: #fff;
+  }
+
+  textarea { resize: vertical; min-height: 60px; }
+
+  label {
+    display: block;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 5px;
+    color: var(--text);
+  }
+
+  .field { margin-bottom: 14px; }
+
+  /* ── BUTTONS ── */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-danger {
+    background: var(--danger-light);
+    color: var(--danger);
+    border: 1px solid #f0c8c8;
+  }
+  .btn-danger:hover { background: #fbd8d8; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+  .btn-ghost:hover { background: var(--bg); color: var(--text); }
+
+  .btn-full { width: 100%; justify-content: center; padding: 11px 16px; font-size: 14px; }
+
+  /* ── CANDIDATE LIST (admin) ── */
+  .candidate-list { list-style: none; margin-bottom: 16px; }
+
+  .candidate-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 6px;
+  }
+
+  .candidate-item .c-name { flex: 1; font-size: 14px; font-weight: 500; }
+  .candidate-item .c-desc { font-size: 12px; color: var(--muted); }
+
+  .remove-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 4px;
+    transition: all 0.1s;
+  }
+  .remove-btn:hover { background: var(--danger-light); color: var(--danger); }
+
+  /* ── VOTER NAME INPUT ── */
+  .voter-form {
+    text-align: center;
+    padding: 40px 20px;
+  }
+
+  .voter-form h2 {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+
+  .voter-form p {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 28px;
+  }
+
+  .voter-form input {
+    max-width: 300px;
+    margin: 0 auto 16px;
+    display: block;
+    text-align: center;
+  }
+
+  /* ── RANKED BALLOT ── */
+  .ballot-header {
+    margin-bottom: 24px;
+  }
+
+  .ballot-header h2 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+  .ballot-header p { font-size: 13px; color: var(--muted); }
+
+  .ballot-area {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  @media (max-width: 520px) {
+    .ballot-area { grid-template-columns: 1fr; }
+  }
+
+  .ballot-col-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .ranked-slots { list-style: none; }
+
+  .rank-slot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1.5px dashed var(--border);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    min-height: 48px;
+    transition: all 0.15s;
+    background: var(--bg);
+  }
+
+  .rank-slot.filled {
+    border-style: solid;
+    background: var(--surface);
+    border-color: var(--border);
+    cursor: pointer;
+  }
+
+  .rank-slot.filled:hover {
+    border-color: var(--danger);
+    background: var(--danger-light);
+  }
+
+  .rank-badge {
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+    color: #fff;
+  }
+
+  .rank-1 .rank-badge { background: var(--rank-1); }
+  .rank-2 .rank-badge { background: var(--rank-2); }
+  .rank-3 .rank-badge { background: var(--rank-3); }
+  .rank-slot:not(.rank-1):not(.rank-2):not(.rank-3) .rank-badge { background: var(--rank-n); }
+
+  .slot-name { font-size: 14px; font-weight: 500; flex: 1; }
+  .slot-empty { font-size: 13px; color: #c0bdb5; }
+
+  .unranked-list { list-style: none; }
+
+  .unranked-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .unranked-item:hover {
+    border-color: var(--accent);
+    background: var(--accent-light);
+  }
+
+  .unranked-item .u-name { font-size: 14px; font-weight: 500; }
+  .unranked-item .u-add { font-size: 18px; color: var(--accent); font-weight: 300; }
+
+  /* ── RESULTS ── */
+  .results-round {
+    margin-bottom: 20px;
+  }
+
+  .round-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .result-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .result-row:last-child { border-bottom: none; }
+
+  .result-name { font-size: 14px; font-weight: 500; width: 140px; flex-shrink: 0; }
+
+  .result-bar-wrap { flex: 1; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+
+  .result-bar { height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.6s ease; }
+
+  .result-bar.eliminated { background: #d0cec8; }
+
+  .result-pct {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    font-weight: 600;
+    width: 48px;
+    text-align: right;
+    color: var(--muted);
+  }
+
+  .result-pct.winner { color: var(--accent); }
+
+  .result-tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 10px;
+  }
+
+  .tag-winner { background: var(--accent-light); color: var(--accent); }
+  .tag-eliminated { background: #f0f0ec; color: var(--muted); }
+
+  .winner-announcement {
+    text-align: center;
+    padding: 28px;
+    background: var(--accent-light);
+    border: 1px solid #b2d4b2;
+    border-radius: 10px;
+    margin-bottom: 24px;
+  }
+
+  .winner-announcement .w-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  .winner-announcement .w-name {
+    font-size: 28px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .winner-announcement .w-sub {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .votes-summary {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    padding: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 20px;
+  }
+
+  .votes-stat { text-align: center; }
+  .votes-stat .n {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 22px;
+    font-weight: 600;
+    display: block;
+  }
+  .votes-stat .l { font-size: 12px; color: var(--muted); }
+
+  /* ── TOAST ── */
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: #1a1a18;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    transition: transform 0.3s ease;
+    z-index: 999;
+    pointer-events: none;
+  }
+
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* ── VOTED SCREEN ── */
+  .voted-screen {
+    text-align: center;
+    padding: 60px 20px;
+  }
+
+  .voted-screen .check {
+    width: 56px; height: 56px;
+    background: var(--accent-light);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 16px;
+    font-size: 24px;
+  }
+
+  .voted-screen h2 { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .voted-screen p { font-size: 14px; color: var(--muted); }
+
+  /* ── MISC ── */
+  .divider { height: 1px; background: var(--border); margin: 20px 0; }
+
+  .inline-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .empty-state {
+    text-align: center;
+    padding: 32px 16px;
+    color: var(--muted);
+    font-size: 13px;
+    border: 1.5px dashed var(--border);
+    border-radius: 8px;
+  }
+
+  .admin-voters {
+    list-style: none;
+  }
+
+  .admin-voter-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--bg);
+    border-radius: 6px;
+    margin-bottom: 4px;
+    font-size: 13px;
+  }
+
+  .voter-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">server<span>vote</span></div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="switchTab('vote')">Vote</button>
+    <button class="nav-tab" onclick="switchTab('results')">Results</button>
+    <button class="nav-tab" onclick="switchTab('admin')">Admin</button>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- ═══════════════ VOTE VIEW ═══════════════ -->
+  <div id="view-vote" class="view active">
+    <!-- Name entry -->
+    <div id="voter-name-screen">
+      <div class="voter-form">
+        <h2>Welcome</h2>
+        <p id="vote-election-subtitle">Enter your Minecraft username to vote.</p>
+        <input type="text" id="voter-name-input" placeholder="YourUsername" maxlength="32"
+          onkeydown="if(event.key==='Enter') startVoting()">
+        <br>
+        <button class="btn btn-primary btn-full" style="max-width:300px;margin:0 auto;" onclick="startVoting()">
+          Continue →
+        </button>
+      </div>
+    </div>
+
+    <!-- Ranked ballot -->
+    <div id="ballot-screen" style="display:none">
+      <div class="ballot-header">
+        <h2 id="ballot-title">Cast Your Vote</h2>
+        <p>Rank candidates in order of preference. Click a candidate to rank them, click a ranked slot to remove.</p>
+      </div>
+
+      <div class="ballot-area">
+        <div>
+          <div class="ballot-col-title">Your Ranking</div>
+          <ul class="ranked-slots" id="ranked-slots"></ul>
+        </div>
+        <div>
+          <div class="ballot-col-title">Candidates</div>
+          <ul class="unranked-list" id="unranked-list"></ul>
+        </div>
+      </div>
+
+      <button class="btn btn-primary btn-full" id="submit-vote-btn" onclick="submitVote()">
+        Submit Ballot
+      </button>
+    </div>
+
+    <!-- Already voted -->
+    <div id="voted-screen" style="display:none">
+      <div class="voted-screen">
+        <div class="check">✓</div>
+        <h2>Ballot submitted</h2>
+        <p id="voted-msg">Thanks for voting.</p>
+      </div>
+    </div>
+
+    <!-- Election closed -->
+    <div id="closed-screen" style="display:none">
+      <div class="voted-screen">
+        <div class="check" style="background:#f0f0ec;font-size:20px">🔒</div>
+        <h2>Election closed</h2>
+        <p>Voting has ended. Check the Results tab.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ RESULTS VIEW ═══════════════ -->
+  <div id="view-results" class="view">
+    <div id="results-no-election" class="empty-state" style="margin-top:20px">
+      No election has been set up yet.
+    </div>
+    <div id="results-content" style="display:none">
+      <div id="results-open-notice" class="status-banner open" style="display:none">
+        <div class="status-dot"></div>
+        Voting is still open — results update in real time.
+      </div>
+      <div id="results-inner"></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ ADMIN VIEW ═══════════════ -->
+  <div id="view-admin" class="view">
+
+    <!-- Password gate -->
+    <div id="admin-gate">
+      <div class="voter-form">
+        <h2>Admin Access</h2>
+        <p>Enter the admin password to manage elections.</p>
+        <input type="text" id="admin-pw-input" placeholder="password"
+          onkeydown="if(event.key==='Enter') adminLogin()">
+        <br>
+        <button class="btn btn-primary btn-full" style="max-width:300px;margin:0 auto;" onclick="adminLogin()">
+          Enter
+        </button>
+      </div>
+    </div>
+
+    <!-- Admin panel -->
+    <div id="admin-panel" style="display:none">
+
+      <!-- Current election -->
+      <div id="admin-current-election"></div>
+
+      <div class="divider"></div>
+
+      <!-- Create new election -->
+      <p class="section-title">Create New Election</p>
+      <div class="card">
+        <div class="field">
+          <label>Election Title</label>
+          <input type="text" id="new-election-title" placeholder="e.g. Town Mayor Election">
+        </div>
+        <div class="field">
+          <label>Add Candidate</label>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="new-candidate-name" placeholder="Username" style="flex:1"
+              onkeydown="if(event.key==='Enter') addCandidate()">
+            <button class="btn btn-ghost" onclick="addCandidate()">+ Add</button>
+          </div>
+        </div>
+
+        <ul class="candidate-list" id="new-candidates-list">
+        </ul>
+
+        <div id="candidates-empty" class="empty-state" style="margin-bottom:16px">
+          Add at least 2 candidates to start an election.
+        </div>
+
+        <button class="btn btn-primary btn-full" onclick="createElection()">
+          Start Election
+        </button>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Voters list -->
+      <p class="section-title">Who Has Voted</p>
+      <div id="admin-voters-list">
+        <div class="empty-state">No votes cast yet.</div>
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ───────────────────────────────────────
+   STATE
+─────────────────────────────────────────*/
+const ADMIN_PW = 'Password'; // change this!
+
+const state = {
+  election: null,   // { title, candidates: [{id,name}], open: bool, votes: [{voter, ranking:[id,...]}] }
+  currentVoter: null,
+  adminAuthed: false,
+};
+
+// Attempt to load from localStorage
+function loadState() {
+  try {
+    const saved = localStorage.getItem('sv_election');
+    if (saved) state.election = JSON.parse(saved);
+  } catch(e) {}
+}
+
+function saveState() {
+  try {
+    localStorage.setItem('sv_election', JSON.stringify(state.election));
+  } catch(e) {}
+}
+
+loadState();
+
+/* ───────────────────────────────────────
+   NAVIGATION
+─────────────────────────────────────────*/
+function switchTab(tab) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('view-' + tab).classList.add('active');
+  event.target.classList.add('active');
+
+  if (tab === 'results') renderResults();
+  if (tab === 'admin' && state.adminAuthed) renderAdminPanel();
+  if (tab === 'vote') renderVoteView();
+}
+
+/* ───────────────────────────────────────
+   VOTE VIEW
+─────────────────────────────────────────*/
+function renderVoteView() {
+  document.getElementById('voter-name-screen').style.display = '';
+  document.getElementById('ballot-screen').style.display = 'none';
+  document.getElementById('voted-screen').style.display = 'none';
+  document.getElementById('closed-screen').style.display = 'none';
+
+  const el = state.election;
+  if (!el) {
+    document.getElementById('vote-election-subtitle').textContent = 'No election is currently running.';
+    document.getElementById('voter-name-input').disabled = true;
+    return;
+  }
+
+  if (!el.open) {
+    document.getElementById('voter-name-screen').style.display = 'none';
+    document.getElementById('closed-screen').style.display = '';
+    return;
+  }
+
+  document.getElementById('vote-election-subtitle').textContent =
+    `"${el.title}" — enter your Minecraft username to vote.`;
+  document.getElementById('voter-name-input').disabled = false;
+  document.getElementById('voter-name-input').value = '';
+}
+
+function startVoting() {
+  const name = document.getElementById('voter-name-input').value.trim();
+  if (!name) { toast('Enter your username first.'); return; }
+  if (!state.election || !state.election.open) { toast('No active election.'); return; }
+
+  const alreadyVoted = state.election.votes.some(v => v.voter.toLowerCase() === name.toLowerCase());
+  if (alreadyVoted) {
+    document.getElementById('voter-name-screen').style.display = 'none';
+    document.getElementById('voted-screen').style.display = '';
+    document.getElementById('voted-msg').textContent = `${name} has already submitted a ballot.`;
+    return;
+  }
+
+  state.currentVoter = name;
+  renderBallot();
+}
+
+let ranking = []; // array of candidate ids in rank order
+
+function renderBallot() {
+  ranking = [];
+  document.getElementById('voter-name-screen').style.display = 'none';
+  document.getElementById('ballot-screen').style.display = '';
+  document.getElementById('ballot-title').textContent = state.election.title;
+  updateBallotUI();
+}
+
+function updateBallotUI() {
+  const candidates = state.election.candidates;
+  const n = candidates.length;
+
+  // Ranked slots
+  const slotsEl = document.getElementById('ranked-slots');
+  slotsEl.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const li = document.createElement('li');
+    const rankClass = i === 0 ? 'rank-1' : i === 1 ? 'rank-2' : i === 2 ? 'rank-3' : '';
+    if (ranking[i]) {
+      const c = candidates.find(x => x.id === ranking[i]);
+      li.className = `rank-slot filled ${rankClass}`;
+      li.title = 'Click to remove';
+      li.innerHTML = `
+        <div class="rank-badge">${i+1}</div>
+        <span class="slot-name">${c.name}</span>
+        <span style="color:var(--muted);font-size:12px">✕</span>`;
+      li.onclick = () => { ranking.splice(i, 1); updateBallotUI(); };
+    } else {
+      li.className = `rank-slot ${rankClass}`;
+      li.innerHTML = `
+        <div class="rank-badge" style="background:var(--border);color:var(--muted)">${i+1}</div>
+        <span class="slot-empty">Click a candidate →</span>`;
+    }
+    slotsEl.appendChild(li);
+  }
+
+  // Unranked candidates
+  const unrankedEl = document.getElementById('unranked-list');
+  unrankedEl.innerHTML = '';
+  const unranked = candidates.filter(c => !ranking.includes(c.id));
+  unranked.forEach(c => {
+    const li = document.createElement('li');
+    li.className = 'unranked-item';
+    li.innerHTML = `<span class="u-name">${c.name}</span><span class="u-add">+</span>`;
+    li.onclick = () => { ranking.push(c.id); updateBallotUI(); };
+    unrankedEl.appendChild(li);
+  });
+
+  if (unranked.length === 0 && ranking.length === n) {
+    unrankedEl.innerHTML = '<div class="empty-state">All candidates ranked ✓</div>';
+  }
+
+  document.getElementById('submit-vote-btn').disabled = ranking.length < 1;
+}
+
+function submitVote() {
+  if (!state.currentVoter) return;
+  state.election.votes.push({ voter: state.currentVoter, ranking: [...ranking] });
+  saveState();
+
+  document.getElementById('ballot-screen').style.display = 'none';
+  document.getElementById('voted-screen').style.display = '';
+  document.getElementById('voted-msg').textContent = `Ballot submitted for ${state.currentVoter}.`;
+  toast('Vote recorded!');
+
+  if (state.adminAuthed) renderAdminPanel();
+}
+
+/* ───────────────────────────────────────
+   RANKED CHOICE ALGORITHM
+─────────────────────────────────────────*/
+function runRCV(votes, candidates) {
+  // votes: [{voter, ranking:[id,...]}]
+  // Returns array of rounds: [{counts:{id:n}, eliminated:id|null, winner:id|null}]
+  const rounds = [];
+  let active = candidates.map(c => c.id);
+  let ballots = votes.map(v => [...v.ranking.filter(id => active.includes(id))]);
+
+  while (true) {
+    // Count first-choice votes
+    const counts = {};
+    active.forEach(id => counts[id] = 0);
+    ballots.forEach(b => {
+      // first active choice
+      const top = b.find(id => active.includes(id));
+      if (top) counts[top]++;
+    });
+
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const roundInfo = { counts: { ...counts }, total, eliminated: null, winner: null };
+
+    // Check majority
+    const winner = active.find(id => counts[id] > total / 2);
+    if (winner || active.length <= 1) {
+      roundInfo.winner = winner || active[0];
+      rounds.push(roundInfo);
+      break;
+    }
+
+    // Eliminate lowest
+    const minVotes = Math.min(...active.map(id => counts[id]));
+    const toElim = active.find(id => counts[id] === minVotes);
+    roundInfo.eliminated = toElim;
+    rounds.push(roundInfo);
+    active = active.filter(id => id !== toElim);
+
+    // Remove eliminated from ballots
+    ballots = ballots.map(b => b.filter(id => id !== toElim));
+    if (active.length === 0) break;
+  }
+
+  return rounds;
+}
+
+/* ───────────────────────────────────────
+   RESULTS VIEW
+─────────────────────────────────────────*/
+function renderResults() {
+  const el = state.election;
+  document.getElementById('results-no-election').style.display = el ? 'none' : '';
+  document.getElementById('results-content').style.display = el ? '' : 'none';
+  if (!el) return;
+
+  document.getElementById('results-open-notice').style.display = el.open ? '' : 'none';
+
+  const inner = document.getElementById('results-inner');
+
+  if (el.votes.length === 0) {
+    inner.innerHTML = '<div class="empty-state">No votes cast yet.</div>';
+    return;
+  }
+
+  const rounds = runRCV(el.votes, el.candidates);
+  const winner = rounds[rounds.length - 1].winner;
+  const winnerName = el.candidates.find(c => c.id === winner)?.name || '?';
+
+  let html = '';
+
+  // Winner banner (only if closed or clear majority)
+  if (!el.open || rounds.length > 0) {
+    html += `
+      <div class="votes-summary">
+        <div class="votes-stat"><span class="n">${el.votes.length}</span><span class="l">Ballots Cast</span></div>
+        <div class="votes-stat"><span class="n">${rounds.length}</span><span class="l">Round${rounds.length !== 1 ? 's' : ''}</span></div>
+        <div class="votes-stat"><span class="n">${el.candidates.length}</span><span class="l">Candidates</span></div>
+      </div>`;
+
+    if (!el.open) {
+      html += `
+        <div class="winner-announcement">
+          <div class="w-label">Winner</div>
+          <div class="w-name">${winnerName}</div>
+          <div class="w-sub">Won in ${rounds.length} round${rounds.length !== 1 ? 's' : ''} with ranked choice voting</div>
+        </div>`;
+    }
+  }
+
+  // Rounds
+  rounds.forEach((round, i) => {
+    const isLast = i === rounds.length - 1;
+    html += `<div class="results-round">`;
+    html += `<div class="round-label">Round ${i + 1}${isLast && !el.open ? ' — Final' : ''}</div>`;
+
+    const sorted = [...el.candidates].sort((a, b) => (round.counts[b.id] || 0) - (round.counts[a.id] || 0));
+    sorted.forEach(c => {
+      const votes = round.counts[c.id] || 0;
+      const pct = round.total > 0 ? Math.round(votes / round.total * 100) : 0;
+      const isWinner = round.winner === c.id;
+      const isElim = round.eliminated === c.id;
+      const barClass = isElim ? 'eliminated' : '';
+      const pctClass = isWinner ? 'winner' : '';
+      const tag = isWinner ? '<span class="result-tag tag-winner">winner</span>' :
+                  isElim   ? '<span class="result-tag tag-eliminated">eliminated</span>' : '';
+      html += `
+        <div class="result-row">
+          <div class="result-name">${c.name}</div>
+          <div class="result-bar-wrap"><div class="result-bar ${barClass}" style="width:${pct}%"></div></div>
+          <div class="result-pct ${pctClass}">${pct}%</div>
+          <div style="width:80px;text-align:right">${tag}</div>
+        </div>`;
+    });
+
+    html += `</div>`;
+  });
+
+  inner.innerHTML = html;
+}
+
+/* ───────────────────────────────────────
+   ADMIN VIEW
+─────────────────────────────────────────*/
+let newCandidates = []; // staging list before election starts
+
+function adminLogin() {
+  const pw = document.getElementById('admin-pw-input').value;
+  if (pw === ADMIN_PW) {
+    state.adminAuthed = true;
+    document.getElementById('admin-gate').style.display = 'none';
+    document.getElementById('admin-panel').style.display = '';
+    renderAdminPanel();
+  } else {
+    toast('Wrong password.');
+  }
+}
+
+function renderAdminPanel() {
+  renderCurrentElectionAdmin();
+  renderVotersList();
+}
+
+function renderCurrentElectionAdmin() {
+  const el = state.election;
+  const div = document.getElementById('admin-current-election');
+
+  if (!el) {
+    div.innerHTML = `
+      <div class="status-banner closed">
+        <div class="status-dot"></div>
+        No active election.
+      </div>`;
+    return;
+  }
+
+  div.innerHTML = `
+    <div class="status-banner ${el.open ? 'open' : 'closed'}">
+      <div class="status-dot"></div>
+      ${el.open ? `<strong>${el.title}</strong> — voting is open` : `<strong>${el.title}</strong> — voting is closed`}
+    </div>
+    <div class="card">
+      <div class="card-title">${el.title}</div>
+      <div class="card-sub">${el.candidates.length} candidates · ${el.votes.length} votes</div>
+      <div class="inline-btns">
+        ${el.open
+          ? `<button class="btn btn-danger" onclick="closeElection()">Close Voting</button>`
+          : `<button class="btn btn-ghost" onclick="reopenElection()">Reopen Voting</button>`}
+        <button class="btn btn-ghost" onclick="clearElection()">Clear Election</button>
+      </div>
+    </div>`;
+}
+
+function addCandidate() {
+  const nameEl = document.getElementById('new-candidate-name');
+  const name = nameEl.value.trim();
+  if (!name) return;
+  if (newCandidates.find(c => c.name.toLowerCase() === name.toLowerCase())) {
+    toast('Already added.'); return;
+  }
+  newCandidates.push({ id: 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2), name });
+  nameEl.value = '';
+  renderNewCandidatesList();
+}
+
+function renderNewCandidatesList() {
+  const ul = document.getElementById('new-candidates-list');
+  const empty = document.getElementById('candidates-empty');
+  ul.innerHTML = '';
+  empty.style.display = newCandidates.length ? 'none' : '';
+  newCandidates.forEach((c, i) => {
+    const li = document.createElement('li');
+    li.className = 'candidate-item';
+    li.innerHTML = `<span class="c-name">${c.name}</span>
+      <button class="remove-btn" onclick="removeNewCandidate(${i})">✕</button>`;
+    ul.appendChild(li);
+  });
+}
+
+function removeNewCandidate(i) {
+  newCandidates.splice(i, 1);
+  renderNewCandidatesList();
+}
+
+function createElection() {
+  const title = document.getElementById('new-election-title').value.trim();
+  if (!title) { toast('Enter an election title.'); return; }
+  if (newCandidates.length < 2) { toast('Add at least 2 candidates.'); return; }
+
+  state.election = {
+    title,
+    candidates: [...newCandidates],
+    open: true,
+    votes: [],
+  };
+  newCandidates = [];
+  document.getElementById('new-election-title').value = '';
+  renderNewCandidatesList();
+  saveState();
+  renderAdminPanel();
+  toast('Election started!');
+}
+
+function closeElection() {
+  if (!state.election) return;
+  state.election.open = false;
+  saveState();
+  renderAdminPanel();
+  toast('Voting closed.');
+}
+
+function reopenElection() {
+  if (!state.election) return;
+  state.election.open = true;
+  saveState();
+  renderAdminPanel();
+  toast('Voting reopened.');
+}
+
+function clearElection() {
+  if (!confirm('Clear the current election and all votes? This cannot be undone.')) return;
+  state.election = null;
+  saveState();
+  renderAdminPanel();
+  toast('Election cleared.');
+}
+
+function renderVotersList() {
+  const div = document.getElementById('admin-voters-list');
+  if (!state.election || state.election.votes.length === 0) {
+    div.innerHTML = '<div class="empty-state">No votes cast yet.</div>';
+    return;
+  }
+  let html = '<ul class="admin-voters">';
+  state.election.votes.forEach(v => {
+    const ranking = v.ranking.map(id => {
+      const c = state.election.candidates.find(x => x.id === id);
+      return c ? c.name : '?';
+    }).join(' → ');
+    html += `<li class="admin-voter-row">
+      <div class="voter-dot"></div>
+      <span style="font-weight:500;min-width:120px">${v.voter}</span>
+      <span style="color:var(--muted);font-size:12px">${ranking}</span>
+    </li>`;
+  });
+  html += '</ul>';
+  div.innerHTML = html;
+}
+
+/* ───────────────────────────────────────
+   TOAST
+─────────────────────────────────────────*/
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+/* ───────────────────────────────────────
+   INIT
+─────────────────────────────────────────*/
+renderVoteView();
+renderNewCandidatesList();
+</script>
+</body>
+</html>
